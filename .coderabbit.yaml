@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: "Be direct and specific. Explain why a TypeScript pattern is better, because the author is learning the language."
+early_access: false
+
+reviews:
+  profile: assertive
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+
+  # Request changes on blocking findings; approve once they're resolved and the
+  # latest commit has been reviewed. The author can't approve by command.
+  auto_approvals:
+    enabled: true
+    allow_author_approval: false
+
+  # Review only. CodeRabbit never writes code to this repo.
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+    simplify:
+      enabled: false
+
+  path_filters:
+    - "!**/package-lock.json"
+
+  path_instructions:
+    - path: "packages/core/src/**"
+      instructions: |
+        This is Moa's domain layer. Treat each of these as a blocking correctness bug:
+        - Money must be the branded `Money<C>` (decimal.js). Flag any `number` used for an amount, rate or percentage of money.
+        - `amount` is always a positive magnitude; direction comes from `kind` and `transferDirection`.
+        - Currencies never mix: totals are keyed per currency or generic in `C`; only `convert` changes currency.
+        - Only `cleared` rows move a balance.
+        - No `any`, no non-null `!`, no `@ts-ignore` or `@ts-expect-error`, and `as` casts only in `src/support/`.
+        - No imports beyond decimal.js, temporal-polyfill and uuid; no clock, randomness or environment reads.
+        - No `enum`, `namespace`, classes or `this`: readonly interfaces and pure functions.
+    - path: "packages/core/test/**"
+      instructions: |
+        Tests come from a verified plan. Flag any change that weakens an existing assertion or deletes a test.
+    - path: ".github/workflows/**"
+      instructions: |
+        Block: the `pull_request_target` trigger; actions not pinned to a full commit SHA; permissions broader than a job needs; any secret available to a job that installs dependencies or runs pull-request code.
+
+chat:
+  auto_reply: true

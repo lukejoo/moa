@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The default token can read the repo and nothing else. No job here uses a
+# secret, so a pull request's code (including its npm install scripts) has
+# nothing to steal.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      # Actions are pinned to full commit SHAs: a moved tag can't change what runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # Runs on every PR, so the purity checker is itself tested before it guards anything.
+      - name: Purity checker self-test
+        working-directory: .
+        run: node --test '.github/scripts/*.test.mjs'
+
+      - name: Skip until packages/core exists
+        id: guard
+        working-directory: .
+        run: |
+          if [ -f packages/core/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ -e packages/core ]; then
+            # Source without a manifest must not pass as "nothing to check".
+            echo "::error::packages/core exists but has no package.json, so it can't be checked."
+            exit 1
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::packages/core doesn't exist yet, so there is nothing else to check."
+          fi
+
+      # Runs before npm ci, so no install script or test can rewrite the source
+      # it scans. Imports, hidden inputs (clock, randomness, environment) and casts outside
+      # src/support/. See .github/scripts/check-core-purity.mjs.
+      - name: Layer purity
+        if: steps.guard.outputs.present == 'true'
+        working-directory: .
+        run: node .github/scripts/check-core-purity.mjs packages/core/src
+
+      - name: Install (exact lockfile)
+        if: steps.guard.outputs.present == 'true'
+        run: npm ci
+
+      - name: Typecheck
+        if: steps.guard.outputs.present == 'true'
+        run: npm run typecheck
+
+      - name: Unit tests
+        if: steps.guard.outputs.present == 'true'
+        run: npm test
+
+      - name: Type-level tests
+        if: steps.guard.outputs.present == 'true'
+        run: npm run test:types
+
