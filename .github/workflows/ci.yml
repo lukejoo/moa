@@ -29,6 +29,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # Runs on every PR, so the purity checker is itself tested before it guards anything.
+      - name: Purity checker self-test
+        working-directory: .
+        run: node --test '.github/scripts/*.test.mjs'
+
       - name: Skip until packages/core exists
         id: guard
         working-directory: .
@@ -37,15 +46,8 @@ jobs:
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::packages/core doesn't exist yet, so there is nothing to check."
+            echo "::notice::packages/core doesn't exist yet, so there is nothing else to check."
           fi
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.guard.outputs.present == 'true'
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: packages/core/package-lock.json
 
       - name: Install (exact lockfile)
         if: steps.guard.outputs.present == 'true'
@@ -63,30 +65,9 @@ jobs:
         if: steps.guard.outputs.present == 'true'
         run: npm run test:types
 
+      # Imports, hidden inputs (clock, randomness, environment) and casts outside
+      # src/support/. See .github/scripts/check-core-purity.mjs.
       - name: Layer purity
         if: steps.guard.outputs.present == 'true'
-        run: |
-          status=0
-
-          imports=$(grep -rhoE 'from "[^".][^"]*"' src | sort -u \
-            | grep -vxE 'from "(decimal\.js|temporal-polyfill|uuid)"' || true)
-          if [ -n "$imports" ]; then
-            echo "::error::src/ may import only decimal.js, temporal-polyfill and uuid. Found:"
-            echo "$imports"; status=1
-          fi
-
-          if grep -rnE 'from "(react|react-dom|next|pg|postgres|drizzle-orm|@prisma/client|node:[a-z_]+|fs|http|https|net)(/[^"]*)?"' src; then
-            echo "::error::UI, storage, network or Node built-in imported from src/"; status=1
-          fi
-
-          if grep -rnE 'Date\.now|new Date\(|Temporal\.Now|Math\.random|crypto\.randomUUID|process\.|globalThis' src; then
-            echo "::error::Hidden input (clock, randomness or environment) read in src/"; status=1
-          fi
-
-          casts=$(grep -rnE '\bas [A-Z(]' src | grep -v '^src/support/' || true)
-          if [ -n "$casts" ]; then
-            echo "::error::'as' casts are allowed only in src/support/:"
-            echo "$casts"; status=1
-          fi
-
-          exit $status
+        working-directory: .
+        run: node .github/scripts/check-core-purity.mjs packages/core/src

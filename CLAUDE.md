@@ -43,9 +43,16 @@ Breaking one is a correctness bug, not a style nit.
 
 ## Verification
 
+Always, from the repo root (tests for the purity checker itself):
+
 ```bash
-cd packages/core
-npm run typecheck && npm test && npm run test:types
+node --test '.github/scripts/*.test.mjs'
 ```
 
-CI also runs the layer-purity checks in `.github/workflows/ci.yml`.
+Once `packages/core` exists (it arrives with the domain layer; until then CI
+skips these steps the same way):
+
+```bash
+cd packages/core && npm run typecheck && npm test && npm run test:types
+cd ../.. && node .github/scripts/check-core-purity.mjs packages/core/src
+```
