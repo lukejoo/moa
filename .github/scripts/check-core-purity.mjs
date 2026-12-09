@@ -8,8 +8,9 @@
 //
 // Comments and string contents are blanked before 2 and 3, so prose like
 // "paid as agreed" can't trip them. Known gaps, acceptable for a guard rail:
-// regex literals are not lexed, and `<T>x` angle-bracket assertions are not
-// detected (prefer `as`; the checker treats both the same).
+// regex literals are not lexed, `<T>x` angle-bracket assertions are not
+// detected (prefer `as`; the checker treats both the same), and line endings
+// are assumed to be LF (`.gitattributes` normalizes the repo to LF).
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -113,7 +114,7 @@ export function moduleSpecifiers(code, noComments) {
   const patterns = [
     /\b(?:import|export)\b[^;"'`]*?\bfrom\s*(["'])([^"'\n]*)\1/dg,
     /\bimport\s*(["'])([^"'\n]*)\1/dg,
-    /\bimport\s*\(\s*(["'])([^"'\n]*)\1/dg,
+    /\bimport\s*\(\s*(["'`])([^"'`\n]*)\1/dg,
     /\brequire\s*\(\s*(["'])([^"'\n]*)\1/dg,
   ];
   const found = [];
@@ -133,7 +134,7 @@ export function casts(code) {
     // An optional default import may come first: `import Default, { A as B }`.
     .replace(/\b(?:import|export)\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{[^}]*\}/g, (s) => s.replace(/[^\n]/g, " "))
     .replace(/\b(?:import|export)\s+(?:[\w$]+\s*,\s*)?\*\s+as\b/g, (s) => s.replace(/[^\n]/g, " "));
-  return [...withoutAliases.matchAll(/\bas\s+(?!const\b)(?=[\w$({[<])/g)].map((m) => m.index);
+  return [...withoutAliases.matchAll(/\bas\s+(?!const\b)(?=[\w$({[<"'`])/g)].map((m) => m.index);
 }
 
 export function checkFile(path, text, { inSupport }) {

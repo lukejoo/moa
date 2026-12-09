@@ -1,0 +1,2 @@
+# Store every text file with LF endings, so tools (and the purity checker) never see CRLF.
+* text=auto eol=lf

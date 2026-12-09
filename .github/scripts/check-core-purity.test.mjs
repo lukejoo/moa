@@ -27,6 +27,8 @@ test("every planted violation is reported, on the right line", () => {
     '12: hidden input "Date.now"',
     '13: hidden input "Math.random"',
     '14: hidden input "Date.now"',
+    '15: disallowed import "node:fs"',
+    "16: `as` cast outside src/support/",
   ].toSorted());
 });
 

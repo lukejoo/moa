@@ -12,3 +12,5 @@ export const r = `${readFileSync as unknown}`;
 export const s = Date . now();
 export const q = Math /* sneaky */ . random();
 export const tt = `${`prefix` + Date.now()}`;
+export async function tpl() { return import(`node:fs`); }
+export const kind = (value: unknown) => value as "income";
