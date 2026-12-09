@@ -24,6 +24,9 @@ test("every planted violation is reported, on the right line", () => {
     '9: hidden input "process."',
     '10: hidden input "globalThis"',
     "11: `as` cast outside src/support/",
+    '12: hidden input "Date.now"',
+    '13: hidden input "Math.random"',
+    '14: hidden input "Date.now"',
   ].toSorted());
 });
 

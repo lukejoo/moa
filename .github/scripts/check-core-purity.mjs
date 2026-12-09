@@ -16,8 +16,21 @@ import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const ALLOWED_PACKAGES = new Set(["decimal.js", "temporal-polyfill", "uuid"]);
-const HIDDEN_INPUTS =
-  /Date\.now|new\s+Date\b|Temporal\.Now|Math\.random|crypto\.randomUUID|\bprocess\.|\bglobalThis\b/g;
+// `\s*\??\.\s*` also matches `Date . now` and `Date?.now`; comments are already
+// blank, so `Math /* x */ .random` is caught too.
+const DOT = String.raw`\s*\??\.\s*`;
+const HIDDEN_INPUTS = new RegExp(
+  [
+    String.raw`\bDate${DOT}now\b`,
+    String.raw`\bnew\s+Date\b`,
+    String.raw`\bTemporal${DOT}Now\b`,
+    String.raw`\bMath${DOT}random\b`,
+    String.raw`\bcrypto${DOT}randomUUID\b`,
+    String.raw`\bprocess${DOT}`,
+    String.raw`\bglobalThis\b`,
+  ].join("|"),
+  "g",
+);
 
 /**
  * Returns two same-length views of `text`: `noComments` (comments blanked,
@@ -59,6 +72,7 @@ export function blank(text) {
     } else if (c === "`" || (c === "}" && templateDepths.at(-1) === 0)) {
       if (c === "}") templateDepths.pop();
       i++;
+      let interpolation = false;
       while (i < text.length && text[i] !== "`") {
         if (text[i] === "\\") {
           blankAt(code, i++);
@@ -66,12 +80,16 @@ export function blank(text) {
         } else if (text[i] === "$" && text[i + 1] === "{") {
           templateDepths.push(0);
           i += 2;
+          interpolation = true;
           break;
         } else {
           blankAt(code, i++);
         }
       }
-      if (text[i] === "`") i++;
+      // After `${`, the next character is code (possibly an inner template's
+      // opening backtick), so only a loop that reached the closing backtick
+      // consumes it.
+      if (!interpolation && text[i] === "`") i++;
     } else {
       if (templateDepths.length > 0) {
         if (c === "{") templateDepths[templateDepths.length - 1]++;
@@ -85,18 +103,24 @@ export function blank(text) {
 
 const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 
-/** Module specifiers: static, side-effect, re-export and dynamic imports. */
-export function moduleSpecifiers(noComments) {
+/**
+ * Module specifiers: static, side-effect, re-export and dynamic imports.
+ * Matched in `code`, where string contents are blank, so text inside an
+ * ordinary string ("paid from 'cash'") can't look like an import. The
+ * specifier itself is then read from `noComments` at the same offsets.
+ */
+export function moduleSpecifiers(code, noComments) {
   const patterns = [
-    /\b(?:import|export)\b[^;]*?\bfrom\s*(["'])([^"'\n]+)\1/g,
-    /\bimport\s*(["'])([^"'\n]+)\1/g,
-    /\bimport\s*\(\s*(["'])([^"'\n]+)\1/g,
-    /\brequire\s*\(\s*(["'])([^"'\n]+)\1/g,
+    /\b(?:import|export)\b[^;"'`]*?\bfrom\s*(["'])([^"'\n]*)\1/dg,
+    /\bimport\s*(["'])([^"'\n]*)\1/dg,
+    /\bimport\s*\(\s*(["'])([^"'\n]*)\1/dg,
+    /\brequire\s*\(\s*(["'])([^"'\n]*)\1/dg,
   ];
   const found = [];
   for (const pattern of patterns) {
-    for (const m of noComments.matchAll(pattern)) {
-      found.push({ specifier: m[2], index: m.index });
+    for (const m of code.matchAll(pattern)) {
+      const [start, end] = m.indices[2];
+      found.push({ specifier: noComments.slice(start, end), index: m.index });
     }
   }
   return found;
@@ -115,13 +139,14 @@ export function casts(code) {
 export function checkFile(path, text, { inSupport }) {
   const { noComments, code } = blank(text);
   const problems = [];
-  for (const { specifier, index } of moduleSpecifiers(noComments)) {
+  for (const { specifier, index } of moduleSpecifiers(code, noComments)) {
     if (!specifier.startsWith(".") && !ALLOWED_PACKAGES.has(specifier)) {
       problems.push({ path, line: lineOf(text, index), message: `disallowed import "${specifier}"` });
     }
   }
   for (const m of code.matchAll(HIDDEN_INPUTS)) {
-    problems.push({ path, line: lineOf(text, m.index), message: `hidden input "${m[0]}"` });
+    const what = m[0].replace(/\s*(\??\.)\s*/g, "$1").replace(/\s+/g, " ");
+    problems.push({ path, line: lineOf(text, m.index), message: `hidden input "${what}"` });
   }
   if (!inSupport) {
     for (const index of casts(code)) {

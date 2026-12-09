@@ -9,3 +9,6 @@ export const d = new Date();
 export const e = process.env;
 export const g = globalThis;
 export const r = `${readFileSync as unknown}`;
+export const s = Date . now();
+export const q = Math /* sneaky */ . random();
+export const tt = `${`prefix` + Date.now()}`;

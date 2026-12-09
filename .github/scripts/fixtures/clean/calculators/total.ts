@@ -10,3 +10,6 @@ export const label = (m: Money) => `total as ${String(m)} via Date.now`;
 import Decimal, { Decimal as D } from "decimal.js";
 import Temporal, * as temporal from "temporal-polyfill";
 export { Decimal, D, Temporal, temporal };
+export const paid = "paid from 'cash'";
+export const literal = `${`Date.now`} and ${"Math.random"}`;
+export const doc = "use import 'fs' or require('pg') here";

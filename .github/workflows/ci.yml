@@ -44,6 +44,10 @@ jobs:
         run: |
           if [ -f packages/core/package.json ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ -e packages/core ]; then
+            # Source without a manifest must not pass as "nothing to check".
+            echo "::error::packages/core exists but has no package.json, so it can't be checked."
+            exit 1
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "::notice::packages/core doesn't exist yet, so there is nothing else to check."
