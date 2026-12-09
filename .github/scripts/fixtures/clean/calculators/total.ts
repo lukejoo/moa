@@ -7,3 +7,6 @@ export const KINDS = ["income", "expense"] as const;
 /* new Date() and Math.random() in a block comment are fine too. */
 export const note = "paid as agreed, process.env untouched";
 export const label = (m: Money) => `total as ${String(m)} via Date.now`;
+import Decimal, { Decimal as D } from "decimal.js";
+import Temporal, * as temporal from "temporal-polyfill";
+export { Decimal, D, Temporal, temporal };

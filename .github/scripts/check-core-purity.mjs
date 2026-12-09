@@ -106,8 +106,9 @@ export function moduleSpecifiers(noComments) {
 export function casts(code) {
   // Aliases in import/export lists and namespace imports aren't assertions.
   const withoutAliases = code
-    .replace(/\b(?:import|export)\s+(?:type\s+)?\{[^}]*\}/g, (s) => s.replace(/[^\n]/g, " "))
-    .replace(/\b(?:import|export)\s+\*\s+as\b/g, (s) => s.replace(/[^\n]/g, " "));
+    // An optional default import may come first: `import Default, { A as B }`.
+    .replace(/\b(?:import|export)\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{[^}]*\}/g, (s) => s.replace(/[^\n]/g, " "))
+    .replace(/\b(?:import|export)\s+(?:[\w$]+\s*,\s*)?\*\s+as\b/g, (s) => s.replace(/[^\n]/g, " "));
   return [...withoutAliases.matchAll(/\bas\s+(?!const\b)(?=[\w$({[<])/g)].map((m) => m.index);
 }
 
