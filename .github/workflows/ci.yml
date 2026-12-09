@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The default token can read the repo and nothing else. No job here uses a
+# secret, so a pull request's code (including its npm install scripts) has
+# nothing to steal.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      # Actions are pinned to full commit SHAs: a moved tag can't change what runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Skip until packages/core exists
+        id: guard
+        working-directory: .
+        run: |
+          if [ -f packages/core/package.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::packages/core doesn't exist yet, so there is nothing to check."
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.guard.outputs.present == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: packages/core/package-lock.json
+
+      - name: Install (exact lockfile)
+        if: steps.guard.outputs.present == 'true'
+        run: npm ci
+
+      - name: Typecheck
+        if: steps.guard.outputs.present == 'true'
+        run: npm run typecheck
+
+      - name: Unit tests
+        if: steps.guard.outputs.present == 'true'
+        run: npm test
+
+      - name: Type-level tests
+        if: steps.guard.outputs.present == 'true'
+        run: npm run test:types
+
+      - name: Layer purity
+        if: steps.guard.outputs.present == 'true'
+        run: |
+          status=0
+
+          imports=$(grep -rhoE 'from "[^".][^"]*"' src | sort -u \
+            | grep -vxE 'from "(decimal\.js|temporal-polyfill|uuid)"' || true)
+          if [ -n "$imports" ]; then
+            echo "::error::src/ may import only decimal.js, temporal-polyfill and uuid. Found:"
+            echo "$imports"; status=1
+          fi
+
+          if grep -rnE 'from "(react|react-dom|next|pg|postgres|drizzle-orm|@prisma/client|node:[a-z_]+|fs|http|https|net)(/[^"]*)?"' src; then
+            echo "::error::UI, storage, network or Node built-in imported from src/"; status=1
+          fi
+
+          if grep -rnE 'Date\.now|new Date\(|Temporal\.Now|Math\.random|crypto\.randomUUID|process\.|globalThis' src; then
+            echo "::error::Hidden input (clock, randomness or environment) read in src/"; status=1
+          fi
+
+          casts=$(grep -rnE '\bas [A-Z(]' src | grep -v '^src/support/' || true)
+          if [ -n "$casts" ]; then
+            echo "::error::'as' casts are allowed only in src/support/:"
+            echo "$casts"; status=1
+          fi
+
+          exit $status
